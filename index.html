@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Magical Girl Twinkle Stars - Deluxe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0d001a;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            image-rendering: auto;
+        }
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            color: white;
+            padding: 20px;
+            user-select: none;
+        }
+        .status-container {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(8px);
+            padding: 15px;
+            border-radius: 20px;
+            border: 2px solid #ffccff;
+            box-shadow: 0 0 20px rgba(255, 102, 204, 0.5);
+        }
+        .status-bar {
+            width: 200px;
+            height: 14px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1.5px solid #ffccff;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 8px;
+        }
+        .hp-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff99cc, #ff3399, #ff99cc);
+            background-size: 200% 100%;
+            animation: move-gradient 2s linear infinite;
+            box-shadow: 0 0 10px #ff3399;
+        }
+        .exp-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #99ccff, #ffffff, #99ccff);
+            background-size: 200% 100%;
+            animation: move-gradient 3s linear infinite;
+            box-shadow: 0 0 10px #99ccff;
+        }
+        @keyframes move-gradient {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+        .skill-icon {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid #fff;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(4px);
+        }
+        .cooldown-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            height: 0%;
+            transition: height 0.1s linear;
+        }
+        #game-over, #start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #fff5f8 0%, #fff 100%);
+            padding: 40px;
+            border-radius: 40px;
+            text-align: center;
+            border: 4px solid #ff99cc;
+            pointer-events: auto;
+            color: #ff3399;
+            box-shadow: 0 0 50px rgba(255, 153, 204, 0.8);
+            width: 450px;
+        }
+        .btn {
+            background: linear-gradient(to bottom, #ffb3d9, #ff66b2);
+            color: white;
+            padding: 14px 50px;
+            border: none;
+            border-radius: 35px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            font-size: 1.3rem;
+            box-shadow: 0 5px 15px rgba(255, 102, 178, 0.5);
+            transition: all 0.2s;
+        }
+        .btn:hover {
+            transform: scale(1.05) translateY(-2px);
+            filter: brightness(1.1);
+        }
+        .hidden { display: none !important; }
+        input[type="text"] {
+            border: 2px solid #ffccff;
+            border-radius: 15px;
+            padding: 12px 15px;
+            width: 100%;
+            margin-bottom: 20px;
+            color: #ff3399;
+            text-align: center;
+            font-size: 1.2rem;
+            background: white;
+        }
+        .floating-label {
+            font-size: 13px;
+            font-weight: bold;
+            text-shadow: 0 0 8px #ff3399;
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- BGM Audio -->
+    <audio id="bgm" loop preload="auto">
+        <source src="https://raw.githubusercontent.com/IputName/music1/main/maou_bgm_cyber41.mp3" type="audio/mpeg">
+    </audio>
+
+    <div id="ui-overlay">
+        <div class="flex justify-between items-start">
+            <div class="status-container flex flex-col">
+                <div class="floating-label">HEART PIECES ❤️</div>
+                <div class="status-bar"><div id="hp-bar" class="hp-fill"></div></div>
+                <div class="floating-label mt-2">STAR POWER (Lv <span id="level-val">1</span>) ✨</div>
+                <div class="status-bar"><div id="exp-bar" class="exp-fill"></div></div>
+                <div class="mt-2 text-2xl font-bold italic" style="color: #ffccff; text-shadow: 2px 2px 5px #ff3399;">
+                    STARS: <span id="kill-count">0</span>
+                </div>
+            </div>
+
+            <div class="flex gap-4 p-4 pointer-events-auto">
+                <div class="skill-icon">
+                    <div id="cd-q" class="cooldown-overlay"></div>
+                    <span class="font-bold text-pink-600">Q</span>
+                    <span class="scale-75 text-[8px]">STAR SHOT</span>
+                </div>
+                <div class="skill-icon">
+                    <div id="cd-e" class="cooldown-overlay"></div>
+                    <span class="font-bold text-pink-600">E</span>
+                    <span class="scale-75 text-[8px]">GALAXY</span>
+                </div>
+                <div class="skill-icon">
+                    <div id="cd-shift" class="cooldown-overlay"></div>
+                    <span class="font-bold text-pink-600">SHIFT</span>
+                    <span class="scale-75 text-[8px]">TWINKLE</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="start-screen">
+            <h1 class="text-4xl font-bold mb-4 text-pink-500" style="text-shadow: 0 0 15px rgba(255,153,204,0.6);">Twinkle Magical Girl</h1>
+            <p class="mb-4 text-sm text-gray-500">悪い妖精たちを、ド派手な魔法で浄化しましょう☆</p>
+            <input type="text" id="player-name-input" placeholder="魔法少女の名前" maxlength="10" value="キララ☆">
+            
+            <div class="bg-pink-50 p-4 rounded-3xl text-left text-xs mb-6 text-pink-400 border border-pink-100">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="font-bold text-pink-500 text-sm">🪄 魔法の使い方</span>
+                </div>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-2">
+                    <p>移動: WASD / 矢印</p>
+                    <p>近接浄化: SPACE</p>
+                    <p>瞬身: Shift</p>
+                    <p>スター弾: Q / 右クリック</p>
+                    <p>銀河の祈り: E</p>
+                </div>
+            </div>
+
+            <p id="loading-msg" class="text-pink-300 animate-pulse font-bold">魔力を極大まで凝縮中...</p>
+            <button id="start-btn" class="btn hidden" onclick="startGame()">変身・開始！</button>
+        </div>
+
+        <div id="game-over" class="hidden">
+            <h1 class="text-3xl font-bold mb-4">世界に平和が戻りました☆</h1>
+            <p id="final-stats" class="text-2xl mb-4 font-bold text-pink-500"></p>
+            <button class="btn" onclick="location.reload()">再び変身する！</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Setup
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        let user = null;
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const hpBar = document.getElementById('hp-bar');
+        const expBar = document.getElementById('exp-bar');
+        const levelVal = document.getElementById('level-val');
+        const killCountVal = document.getElementById('kill-count');
+        const gameOverScreen = document.getElementById('game-over');
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const loadingMsg = document.getElementById('loading-msg');
+        const bgm = document.getElementById('bgm');
+
+        let width, height;
+        let gameRunning = false;
+        let frameCount = 0;
+        let screenShake = 0;
+
+        // Assets
+        const imageAssets = {
+            player: { src: 'https://raw.githubusercontent.com/IputName/materials/main/genki_pose_schoolgirl.png', img: new Image(), loaded: false, broken: false },
+            // Updated superPlayer image path
+            superPlayer: { src: 'https://raw.githubusercontent.com/IputName/material2/main/majo_girl_majokko.png', img: new Image(), loaded: false, broken: false },
+            enemy: { src: 'https://raw.githubusercontent.com/IputName/material/main/figure_fighting_pose.png', img: new Image(), loaded: false, broken: false }
+        };
+
+        let totalToLoad = Object.keys(imageAssets).length;
+        let currentLoaded = 0;
+
+        function onImageLoadResult(assetKey, isError = false) {
+            const asset = imageAssets[assetKey];
+            if (isError) asset.broken = true;
+            else asset.loaded = true;
+            currentLoaded++;
+            if (currentLoaded >= totalToLoad) showStartButton();
+        }
+
+        Object.keys(imageAssets).forEach(key => {
+            const asset = imageAssets[key];
+            asset.img.onload = () => onImageLoadResult(key);
+            asset.img.onerror = () => onImageLoadResult(key, true);
+            asset.img.src = asset.src;
+        });
+
+        setTimeout(() => { if (!gameRunning && startBtn.classList.contains('hidden')) showStartButton(); }, 3500);
+
+        function showStartButton() {
+            loadingMsg.classList.add('hidden');
+            startBtn.classList.remove('hidden');
+        }
+
+        // Game State
+        const player = {
+            x: 0, y: 0, width: 80, height: 80, radius: 28, speed: 5,
+            hp: 100, maxHp: 100, level: 1, exp: 0, expNext: 10, kills: 0,
+            isAttacking: false, attackFrame: 0, isDashing: false, dashFrame: 0, dashCooldown: 0, dashMaxCD: 40,
+            skillQCooldown: 0, skillQMaxCD: 80, skillECooldown: 0, skillEMaxCD: 800, facingLeft: false,
+            isTransformed: false 
+        };
+
+        let enemies = [];
+        let particles = [];
+        let projectiles = [];
+        let specialEffects = []; 
+        const keys = {};
+
+        const initAuth = async () => {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        };
+        onAuthStateChanged(auth, (u) => { user = u; });
+        initAuth();
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+
+        window.startGame = function() {
+            bgm.volume = 0.4;
+            bgm.play().catch(() => {});
+            startScreen.classList.add('hidden');
+            gameRunning = true;
+            resize();
+            player.x = width / 2;
+            player.y = height / 2;
+            window.addEventListener('resize', resize);
+            window.addEventListener('keydown', e => keys[e.code] = true);
+            window.addEventListener('keyup', e => keys[e.code] = false);
+            window.addEventListener('mousedown', e => { if(e.button === 2) keys['MouseRight'] = true; });
+            window.addEventListener('mouseup', e => { if(e.button === 2) keys['MouseRight'] = false; });
+            window.oncontextmenu = (e) => e.preventDefault();
+            gameLoop();
+        };
+
+        function safeDrawImage(asset, x, y, w, h, fallbackFn) {
+            if (asset.loaded && !asset.broken) {
+                try { ctx.drawImage(asset.img, x, y, w, h); } catch(e) { fallbackFn(); }
+            } else { fallbackFn(); }
+        }
+
+        function createTwinkle(x, y, color, count, sizeRange = [3, 8], speed = 8) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * speed, 
+                    vy: (Math.random() - 0.5) * speed,
+                    life: 1.0, 
+                    color, 
+                    isStar: Math.random() > 0.3, 
+                    size: Math.random() * (sizeRange[1] - sizeRange[0]) + sizeRange[0],
+                    rot: Math.random() * Math.PI * 2, 
+                    vrot: (Math.random() - 0.5) * 0.4
+                });
+            }
+        }
+
+        function drawStar(x, y, spikes, outerRadius, innerRadius, color, rot = 0, glow = true) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rot);
+            if(glow) { ctx.shadowBlur = 15; ctx.shadowColor = color; }
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            let rotStep = Math.PI / spikes;
+            for (let i = 0; i < spikes * 2; i++) {
+                let r = (i % 2 === 0) ? outerRadius : innerRadius;
+                ctx.lineTo(Math.cos(i * rotStep - Math.PI/2) * r, Math.sin(i * rotStep - Math.PI/2) * r);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawMoon(x, y, radius, color, rot = 0) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rot);
+            ctx.fillStyle = color;
+            ctx.shadowBlur = 15; ctx.shadowColor = color;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0.2 * Math.PI, 1.8 * Math.PI);
+            ctx.arc(radius * 0.6, 0, radius * 0.8, 1.6 * Math.PI, 0.4 * Math.PI, true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            // Transform condition - Changed to 100 kills
+            if (player.kills >= 100 && !player.isTransformed) {
+                player.isTransformed = true;
+                player.maxHp = 250; player.hp = 250;
+                player.speed = 7;
+                screenShake = 30;
+                createTwinkle(player.x, player.y, '#ffffff', 150, [5, 20]);
+                createTwinkle(player.x, player.y, '#ffccff', 150, [5, 20]);
+                specialEffects.push({ type: 'magic_circle', x: player.x, y: player.y, radius: 0, maxRadius: 600, life: 80, rainbow: true });
+            }
+
+            if (screenShake > 0) screenShake *= 0.9;
+
+            let mx = 0, my = 0;
+            if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+            if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) { mx -= 1; player.facingLeft = true; }
+            if (keys['KeyD'] || keys['ArrowRight']) { mx += 1; player.facingLeft = false; }
+            
+            if (mx !== 0 || my !== 0) {
+                const mag = Math.sqrt(mx * mx + my * my);
+                const currentSpeed = player.isDashing ? player.speed * 2.8 : player.speed;
+                player.x += (mx / mag) * currentSpeed;
+                player.y += (my / mag) * currentSpeed;
+                if (frameCount % 2 === 0) createTwinkle(player.x + (Math.random()-0.5)*40, player.y + 40, player.isTransformed ? '#ffccff' : '#fff', 1, [2, 6]);
+            }
+            player.x = Math.max(40, Math.min(width - 40, player.x));
+            player.y = Math.max(40, Math.min(height - 40, player.y));
+
+            // Dash
+            if (keys['ShiftLeft'] && player.dashCooldown <= 0) {
+                player.isDashing = true; player.dashFrame = 15; player.dashCooldown = player.dashMaxCD;
+                createTwinkle(player.x, player.y, '#ffffff', 30, [4, 12], 12);
+                screenShake = 5;
+            }
+            if (player.dashFrame > 0) {
+                player.dashFrame--;
+                if (frameCount % 1 === 0) specialEffects.push({ type: 'echo', x: player.x, y: player.y, life: 20, facingLeft: player.facingLeft });
+            } else { player.isDashing = false; }
+            if (player.dashCooldown > 0) player.dashCooldown--;
+
+            // Attack (Space)
+            if (keys['Space'] && !player.isAttacking) { player.isAttacking = true; player.attackFrame = 20; }
+            if (player.isAttacking) {
+                player.attackFrame--;
+                if (player.attackFrame === 10) {
+                    const radius = player.isTransformed ? 280 : 180;
+                    screenShake = 4;
+                    specialEffects.push({ type: 'swing', x: player.x, y: player.y, radius, life: 15, facingLeft: player.facingLeft });
+                    createTwinkle(player.x + (player.facingLeft ? -100 : 100), player.y, '#fff', 20, [3, 10], 10);
+                    enemies.forEach(enemy => {
+                        const d = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+                        if (d < radius) {
+                            enemy.hp -= 30 + player.level * 6;
+                            enemy.vx = (enemy.x - player.x) * 0.15;
+                            enemy.vy = (enemy.y - player.y) * 0.15;
+                            createTwinkle(enemy.x, enemy.y, '#ffffcc', 15, [4, 10]);
+                        }
+                    });
+                }
+                if (player.attackFrame <= 0) player.isAttacking = false;
+            }
+
+            // Skill Q (Star Shot)
+            if ((keys['KeyQ'] || keys['MouseRight']) && player.skillQCooldown <= 0) {
+                player.skillQCooldown = player.skillQMaxCD;
+                const angle = player.facingLeft ? Math.PI : 0;
+                projectiles.push({
+                    x: player.x, y: player.y, vx: Math.cos(angle) * 18, vy: 0,
+                    radius: 25, damage: 60 + player.level * 12, life: 120, type: 'star'
+                });
+            }
+
+            // Skill E (Galaxy Prayer)
+            if (keys['KeyE'] && player.skillECooldown <= 0) {
+                player.skillECooldown = player.skillEMaxCD;
+                screenShake = 15;
+                specialEffects.push({ type: 'magic_circle', x: player.x, y: player.y, radius: 0, maxRadius: 600, life: 70, rainbow: true });
+                specialEffects.push({ type: 'magic_circle', x: player.x, y: player.y, radius: 0, maxRadius: 400, life: 50, rainbow: false });
+                
+                enemies.forEach(enemy => {
+                    const d = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+                    if (d < 600) {
+                        enemy.hp -= 180 + player.level * 25;
+                        enemy.vx = (enemy.x - player.x) * 0.3;
+                        enemy.vy = (enemy.y - player.y) * 0.3;
+                        createTwinkle(enemy.x, enemy.y, '#99ccff', 30, [5, 15], 15);
+                    }
+                });
+            }
+
+            if (player.skillQCooldown > 0) player.skillQCooldown--;
+            if (player.skillECooldown > 0) player.skillECooldown--;
+
+            document.getElementById('cd-q').style.height = (player.skillQCooldown / player.skillQMaxCD * 100) + '%';
+            document.getElementById('cd-e').style.height = (player.skillECooldown / player.skillEMaxCD * 100) + '%';
+            document.getElementById('cd-shift').style.height = (player.dashCooldown / player.dashMaxCD * 100) + '%';
+
+            // Enemies
+            if (frameCount % Math.max(15, 50 - player.level*2) === 0) spawnEnemy();
+            enemies.forEach((enemy, index) => {
+                const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+                enemy.vx = (enemy.vx || 0) * 0.85; enemy.vy = (enemy.vy || 0) * 0.85;
+                enemy.x += Math.cos(angle) * enemy.speed + enemy.vx;
+                enemy.y += Math.sin(angle) * enemy.speed + enemy.vy;
+                enemy.facingLeft = (player.x < enemy.x);
+                if (Math.hypot(player.x - enemy.x, player.y - enemy.y) < player.radius + 18 && !player.isDashing && frameCount % 30 === 0) {
+                    player.hp -= 10;
+                    screenShake = 10;
+                    createTwinkle(player.x, player.y, '#ff3366', 10, [3, 6]);
+                    if (player.hp <= 0) endGame();
+                }
+                if (enemy.hp <= 0) {
+                    player.kills++; player.exp += 5;
+                    createTwinkle(enemy.x, enemy.y, '#99ccff', 30, [4, 15], 10);
+                    enemies.splice(index, 1);
+                    checkLevelUp();
+                }
+            });
+
+            // Projectiles
+            projectiles.forEach((proj, i) => {
+                proj.x += proj.vx; proj.y += proj.vy; proj.life--;
+                if (frameCount % 1 === 0) {
+                    particles.push({
+                        x: proj.x, y: proj.y, vx: (Math.random()-0.5)*2, vy: (Math.random()-0.5)*2,
+                        life: 0.6, color: '#ffccff', isStar: true, size: 4, rot: Math.random()*6, vrot: 0.1
+                    });
+                }
+                enemies.forEach(enemy => {
+                    if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) < proj.radius + 20) {
+                        enemy.hp -= proj.damage;
+                        createTwinkle(proj.x, proj.y, '#fff', 25, [6, 12], 12);
+                        screenShake = 3;
+                        proj.life = 0;
+                    }
+                });
+                if (proj.life <= 0) projectiles.splice(i, 1);
+            });
+
+            // Particles & Effects
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.015; p.rot += p.vrot;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+            specialEffects.forEach((eff, i) => {
+                if (eff.type === 'magic_circle') eff.radius += (eff.maxRadius - eff.radius) * 0.08;
+                if (eff.type === 'swing') eff.radius += 8;
+                eff.life--;
+                if (eff.life <= 0) specialEffects.splice(i, 1);
+            });
+
+            hpBar.style.width = (player.hp / player.maxHp * 100) + '%';
+            expBar.style.width = (player.exp / player.expNext * 100) + '%';
+            levelVal.innerText = player.level;
+            killCountVal.innerText = player.kills;
+            frameCount++;
+        }
+
+        function checkLevelUp() {
+            if (player.exp >= player.expNext) {
+                player.level++; player.exp = 0; player.expNext = Math.floor(player.expNext * 1.4);
+                player.hp = player.maxHp;
+                screenShake = 15;
+                createTwinkle(player.x, player.y, '#ffff00', 80, [6, 18], 15);
+            }
+        }
+
+        function spawnEnemy() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            const offset = 100;
+            if (side === 0) { x = Math.random() * width; y = -offset; }
+            else if (side === 1) { x = Math.random() * width; y = height + offset; }
+            else if (side === 2) { x = -offset; y = Math.random() * height; }
+            else { x = width + offset; y = Math.random() * height; }
+            enemies.push({ x, y, hp: 35 + player.level * 12, speed: 1.6 + player.level * 0.12, facingLeft: false });
+        }
+
+        function endGame() {
+            gameRunning = false;
+            bgm.pause();
+            gameOverScreen.classList.remove('hidden');
+            document.getElementById('final-stats').innerText = `浄化した星屑: ${player.kills}`;
+        }
+
+        function draw() {
+            ctx.save();
+            // Screen Shake
+            if (screenShake > 0) {
+                ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
+            }
+
+            ctx.fillStyle = '#0d001a';
+            ctx.fillRect(0, 0, width, height);
+
+            // Background Stars
+            for (let i = 0; i < 60; i++) {
+                const x = (Math.sin(i + frameCount * 0.0008) * 0.5 + 0.5) * width;
+                const y = (Math.cos(i * 1.5 + frameCount * 0.0015) * 0.5 + 0.5) * height;
+                ctx.fillStyle = `rgba(255, 255, 255, ${Math.random() * 0.4})`;
+                ctx.beginPath(); ctx.arc(x, y, 1.2, 0, Math.PI*2); ctx.fill();
+            }
+
+            // Effects
+            specialEffects.forEach(eff => {
+                ctx.save();
+                ctx.translate(eff.x, eff.y);
+                if (eff.type === 'magic_circle') {
+                    ctx.strokeStyle = eff.rainbow ? `hsl(${frameCount * 4 % 360}, 100%, 75%)` : '#ffccff';
+                    ctx.lineWidth = 4; ctx.globalAlpha = eff.life / 70;
+                    ctx.beginPath(); ctx.arc(0, 0, eff.radius, 0, Math.PI*2); ctx.stroke();
+                    // Geometric pattern
+                    ctx.beginPath();
+                    for(let i=0; i<6; i++) {
+                        const a = (i/6)*Math.PI*2 + frameCount*0.02;
+                        ctx.lineTo(Math.cos(a)*eff.radius, Math.sin(a)*eff.radius);
+                    }
+                    ctx.closePath(); ctx.stroke();
+                    // Tiny stars on ring
+                    for (let j = 0; j < 8; j++) {
+                        const a = (j / 8) * Math.PI * 2 - frameCount * 0.03;
+                        drawStar(Math.cos(a)*eff.radius, Math.sin(a)*eff.radius, 5, 20, 8, '#fff', a, false);
+                    }
+                } else if (eff.type === 'swing') {
+                    ctx.globalAlpha = eff.life / 15;
+                    ctx.strokeStyle = player.isTransformed ? '#ffccff' : '#fff';
+                    ctx.lineWidth = 25; ctx.lineCap = 'round';
+                    ctx.shadowBlur = 20; ctx.shadowColor = '#ffb3d9';
+                    const startA = eff.facingLeft ? Math.PI : 0;
+                    const sweep = eff.facingLeft ? -Math.PI*1.2 : Math.PI*1.2;
+                    ctx.beginPath(); ctx.arc(0, 0, eff.radius, startA - sweep*0.5, startA + sweep*0.5);
+                    ctx.stroke();
+                } else if (eff.type === 'echo') {
+                    if (eff.facingLeft) ctx.scale(-1, 1);
+                    ctx.globalAlpha = (eff.life / 20) * 0.4;
+                    safeDrawImage(imageAssets.player, -player.width/2, -player.height/2, player.width, player.height, () => {
+                        ctx.fillStyle = "#ff66b2";
+                        ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI*2); ctx.fill();
+                    });
+                }
+                ctx.restore();
+            });
+
+            // Enemies
+            enemies.forEach(enemy => {
+                ctx.save();
+                ctx.translate(enemy.x, enemy.y);
+                if (enemy.facingLeft) ctx.scale(-1, 1);
+                safeDrawImage(imageAssets.enemy, -40, -40, 80, 80, () => {
+                    ctx.fillStyle = "#440044";
+                    ctx.fillRect(-30, -30, 60, 60);
+                });
+                ctx.restore();
+                // HP Bar
+                ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(enemy.x - 22, enemy.y - 52, 44, 6);
+                ctx.fillStyle = '#ff3366';
+                ctx.fillRect(enemy.x - 22, enemy.y - 52, 44 * (enemy.hp / (35 + player.level * 12)), 6);
+            });
+
+            // Projectiles
+            projectiles.forEach(proj => {
+                drawMoon(proj.x, proj.y, 22, '#fff066', frameCount * 0.15);
+                drawStar(proj.x, proj.y, 5, 14, 6, '#ffccff', -frameCount * 0.25);
+            });
+
+            // Player
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            if (player.facingLeft) ctx.scale(-1, 1);
+            if (player.isTransformed) {
+                const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 120);
+                g.addColorStop(0, `hsla(${frameCount % 360}, 100%, 80%, 0.5)`);
+                g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = g;
+                ctx.beginPath(); ctx.arc(0, 0, 120, 0, Math.PI*2); ctx.fill();
+            }
+            const currentAsset = player.isTransformed ? imageAssets.superPlayer : imageAssets.player;
+            safeDrawImage(currentAsset, -player.width/2, -player.height/2, player.width, player.height, () => {
+                ctx.fillStyle = player.isTransformed ? "#ffffff" : "#ff66b2";
+                ctx.shadowBlur = 25; ctx.shadowColor = "#ffb3d9";
+                ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI*2); ctx.fill();
+            });
+            ctx.restore();
+
+            // Particles
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.life;
+                if (p.isStar) drawStar(p.x, p.y, 5, p.size, p.size/2, p.color, p.rot);
+                else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill(); }
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            update(); draw();
+            if (gameRunning) requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
